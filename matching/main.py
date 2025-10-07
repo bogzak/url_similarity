@@ -53,7 +53,3 @@ def main(argv: Iterable[str] | None = None) -> int:
 
     log.info("Done.")
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
