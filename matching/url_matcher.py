@@ -33,23 +33,23 @@ class URLMatcher:
     ) -> List[MatchResult]:
         left = [self._prepare(u) for u in urls_left if u and u.strip()]
         right = [self._prepare(u) for u in urls_right if u and u.strip()]
+        if not right:
+            raise ValueError("The second file has no URLs — there is nothing to match against.")
         logger.info("Prepared %d left and %d right URLs", len(left), len(right))
 
         results: List[MatchResult] = []
         for src_raw, src_norm in left:
-            best_url: Optional[str] = None
-            best_score = 0.0
+            # найдём лучший элемент всегда
+            best_raw = right[0][0]
+            best_score = self._similarity(src_norm, right[0][1])
 
-            for dst_raw, dst_norm in right:
+            for dst_raw, dst_norm in right[1:]:
                 score = self._similarity(src_norm, dst_norm)
                 if score > best_score:
                     best_score = score
-                    best_url = dst_raw
+                    best_raw = dst_raw
 
-            if best_score >= self.threshold and best_url is not None:
-                results.append(MatchResult(src_raw, best_url, best_score))
-            else:
-                results.append(MatchResult(src_raw, None, best_score))
+            results.append(MatchResult(src_raw, best_raw, best_score))
 
         return results
 
