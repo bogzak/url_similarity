@@ -1,37 +1,112 @@
-import difflib
+from __future__ import annotations
+
 import csv
+import difflib
+import logging
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterable, List, Optional, Tuple
+from urllib.parse import urlparse, urlunparse, parse_qsl, urlencode
+
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class MatchResult:
+    source_url: str
+    matched_url: Optional[str]
+    similarity: float
 
 
 class URLMatcher:
-    def __init__(self):
-        self.url_list1 = []
-        self.url_list2 = []
-        self.matches = {}
 
-    def load_url_lists(self, url_list1, url_list2):
-        self.url_list1 = url_list1
-        self.url_list2 = url_list2
+    def __init__(self, *, threshold: float = 0.6) -> None:
+        if not (0.0 <= threshold <= 1.0):
+            raise ValueError("threshold must be in [0.0, 1.0]")
+        self.threshold = threshold
 
-    def calculate_similarity(self, url1, url2):
-        return difflib.SequenceMatcher(None, url1, url2).ratio()
+    def match(
+        self,
+        urls_left: Iterable[str],
+        urls_right: Iterable[str],
+    ) -> List[MatchResult]:
+        left = [self._prepare(u) for u in urls_left if u and u.strip()]
+        right = [self._prepare(u) for u in urls_right if u and u.strip()]
+        logger.info("Prepared %d left and %d right URLs", len(left), len(right))
 
-    def match_urls(self, filename):
-        with open(filename, 'a', newline='', encoding='utf-8') as file:
-            fieldnames = ['URL 1', 'URL 2']
-            writer = csv.DictWriter(file, fieldnames=fieldnames)
+        results: List[MatchResult] = []
+        for src_raw, src_norm in left:
+            best_url: Optional[str] = None
+            best_score = 0.0
+
+            for dst_raw, dst_norm in right:
+                score = self._similarity(src_norm, dst_norm)
+                if score > best_score:
+                    best_score = score
+                    best_url = dst_raw
+
+            if best_score >= self.threshold and best_url is not None:
+                results.append(MatchResult(src_raw, best_url, best_score))
+            else:
+                results.append(MatchResult(src_raw, None, best_score))
+
+        return results
+
+    def save_csv(
+        self,
+        results: Iterable[MatchResult],
+        out_path: Path,
+    ) -> Path:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
+
+        with tmp_path.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=["source_url", "matched_url", "similarity"],
+            )
             writer.writeheader()
+            for r in results:
+                writer.writerow(
+                    {
+                        "source_url": r.source_url,
+                        "matched_url": r.matched_url or "",
+                        "similarity": f"{r.similarity:.4f}",
+                    }
+                )
 
-            for url1 in self.url_list1:
-                best_match = None
-                best_similarity = 0
+        tmp_path.replace(out_path)
+        logger.info("Saved CSV to %s", out_path.as_posix())
+        return out_path
 
-                for url2 in self.url_list2:
-                    similarity = self.calculate_similarity(url1, url2)
-                    if similarity > best_similarity:
-                        best_similarity = similarity
-                        best_match = url2
+    def _similarity(self, a: str, b: str) -> float:
+        return difflib.SequenceMatcher(None, a, b).ratio()
 
-                if best_match is not None:
-                    self.matches[url1] = best_match
-                    print(url1, best_match)
-                    writer.writerow({'URL 1': url1.strip(), 'URL 2': best_match.strip()})
+    def _prepare(self, raw_url: str) -> Tuple[str, str]:
+        cleaned = raw_url.strip()
+        return cleaned, self._normalize(cleaned)
+
+    def _normalize(self, url: str) -> str:
+        utm_keys = {
+            "utm_source",
+            "utm_medium",
+            "utm_campaign",
+            "utm_term",
+            "utm_content",
+            "utm_referrer",
+        }
+        parsed = urlparse(url)
+
+        scheme = (parsed.scheme or "").lower()
+        netloc = (parsed.netloc or "").lower()
+
+        path = parsed.path or ""
+        if path.endswith("/") and path != "/":
+            path = path.rstrip("/")
+
+        query_items = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k not in utm_keys]
+        query = urlencode(sorted(query_items))
+
+        normalized = urlunparse((scheme, netloc, path, "", query, ""))  # без params/fragment
+        return normalized
