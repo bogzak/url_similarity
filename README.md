@@ -2,7 +2,7 @@
 
 A tiny CLI that, for each URL in the first file, finds the most similar URL in the second file and exports the result to CSV.
 
-## Installation
+## Installation uv
 ```bash
 # macOS/Linux
 curl -LsSf https://astral.sh/uv/install.sh | sh
