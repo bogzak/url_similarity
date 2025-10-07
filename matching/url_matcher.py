@@ -64,15 +64,14 @@ class URLMatcher:
         with tmp_path.open("w", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(
                 f,
-                fieldnames=["source_url", "matched_url", "similarity"],
+                fieldnames=["source_url", "matched_url"],
             )
             writer.writeheader()
             for r in results:
                 writer.writerow(
                     {
                         "source_url": r.source_url,
-                        "matched_url": r.matched_url or "",
-                        "similarity": f"{r.similarity:.4f}",
+                        "matched_url": r.matched_url,
                     }
                 )
 
@@ -108,5 +107,5 @@ class URLMatcher:
         query_items = [(k, v) for k, v in parse_qsl(parsed.query, keep_blank_values=True) if k not in utm_keys]
         query = urlencode(sorted(query_items))
 
-        normalized = urlunparse((scheme, netloc, path, "", query, ""))  # без params/fragment
+        normalized = urlunparse((scheme, netloc, path, "", query, ""))
         return normalized
