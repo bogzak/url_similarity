@@ -1,9 +1,18 @@
 [project]
 name = "match-links"
 version = "0.1.0"
-description = "Add your description here"
+description = "A tool to find similar urls and compare them."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "chardet>=5.2.0",
 ]
+[project.scripts]
+match-urls = "matching.main:main"
+
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["matching"]
