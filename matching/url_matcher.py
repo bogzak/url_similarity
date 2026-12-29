@@ -39,7 +39,6 @@ class URLMatcher:
 
         results: List[MatchResult] = []
         for src_raw, src_norm in left:
-            # найдём лучший элемент всегда
             best_raw = right[0][0]
             best_score = self._similarity(src_norm, right[0][1])
 
@@ -49,7 +48,8 @@ class URLMatcher:
                     best_score = score
                     best_raw = dst_raw
 
-            results.append(MatchResult(src_raw, best_raw, best_score))
+            target = best_raw if best_score >= self.threshold else None
+            results.append(MatchResult(src_raw, target, best_score))
 
         return results
 
@@ -57,23 +57,23 @@ class URLMatcher:
         self,
         results: Iterable[MatchResult],
         out_path: Path,
+        *,
+        include_score: bool = False,
     ) -> Path:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         tmp_path = out_path.with_suffix(out_path.suffix + ".tmp")
 
         with tmp_path.open("w", newline="", encoding="utf-8") as f:
-            writer = csv.DictWriter(
-                f,
-                fieldnames=["source_url", "matched_url"],
-            )
+            fields = ["source_url", "matched_url"]
+            if include_score:
+                fields.append("similarity")
+            writer = csv.DictWriter(f, fieldnames=fields)
             writer.writeheader()
             for r in results:
-                writer.writerow(
-                    {
-                        "source_url": r.source_url,
-                        "matched_url": r.matched_url,
-                    }
-                )
+                row = {"source_url": r.source_url, "matched_url": r.matched_url}
+                if include_score:
+                    row["similarity"] = str(r.similarity)
+                writer.writerow(row)
 
         tmp_path.replace(out_path)
         logger.info("Saved CSV to %s", out_path.as_posix())

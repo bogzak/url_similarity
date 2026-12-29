@@ -22,7 +22,12 @@ def build_arg_parser() -> argparse.ArgumentParser:
         "--threshold",
         type=float,
         default=0.6,
-        help="Minimal similarity in [0..1] to accept a match (default: 0.6).",
+        help="Minimum similarity in [0..1]. Lower scores leave matched_url blank (default: 0.6).",
+    )
+    parser.add_argument(
+        "--include-score",
+        action="store_true",
+        help="Add the best similarity score to each CSV row, even below the threshold.",
     )
     parser.add_argument(
         "-o",

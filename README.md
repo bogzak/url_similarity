@@ -1,33 +1,47 @@
-# Match links
+# Match URLs for a site migration
 
-A tiny CLI that, for each URL in the first file, finds the most similar URL in the second file and exports the result to CSV.
+Compare a list of old URLs with a list of proposed destinations. The CLI writes one CSV row per source URL and leaves the destination empty when the closest candidate falls below the similarity threshold.
 
-## Installation uv
-```bash
-# macOS/Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
-# Windows (PowerShell)
-irm https://astral.sh/uv/install.ps1 | iex
-```
-## Setup the project
-```bash
-uv venv                     # create .venv
-source .venv/bin/activate   # on Windows: .venv\Scripts\activate
-uv sync                     # install this package + deps from pyproject
+## Run locally
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/), then run these commands from a terminal.
+
+```sh
+git clone https://github.com/bogzak/url_similarity.git
+cd url_similarity
+uv sync --locked
 ```
 
-## Use the CLI
+Create `old.txt` and `new.txt` in the project directory with one URL per line. Run `uv run match-urls old.txt new.txt`. The default output is `files/url_matches.csv`. Use `--out-dir` and `--out-name` to change it.
 
-```bash
-uv run match-urls path/to/404_urls.txt path/to/200_urls.txt
+## Example
+
+Put the following two lines in `old.txt`.
+
+```text
+https://a.test/x?utm_source=email
+https://a.test/y
 ```
 
-## Input / Output
-- Input files should contain one URL per line.
-- Output is a CSV file with two columns: `source_url`, `matched_url`.
+Put only `https://a.test/x` in `new.txt`. Run `uv run match-urls old.txt new.txt --threshold 1 --include-score` for exact matches after normalization.
 
-## How it works
+```csv
+source_url,matched_url,similarity
+https://a.test/x?utm_source=email,https://a.test/x,1.0
+https://a.test/y,,0.9375
+```
 
-1. URL normalization (lowercased scheme/host, fragments removed, sorted query, common UTM params removed, trailing slash trimmed).
-2. Similarity via `difflib.SequenceMatcher.ratio()` on normalized URLs.
-3. Always returns the single best match (top-1) for each source URL.
+The first match ignores the tracking parameter. The second row needs manual review. Its score measures string similarity, even though no destination was accepted.
+
+## Choosing a threshold
+
+- The default is `0.6`. A score equal to the threshold qualifies. Use `--threshold 0` to always return the closest candidate, as in earlier versions.
+- The default CSV columns are `source_url` and `matched_url`. Add `--include-score` to include `similarity`.
+- The matcher lowercases the scheme and host, removes fragments and common UTM parameters, sorts query parameters and trims trailing slashes on non-root paths. It compares normalized strings with `difflib.SequenceMatcher.ratio()`. Ties go to the first candidate in the input file.
+- Review each proposed redirect before deployment. The tool works offline and cannot check HTTP status, page content or search intent.
+
+## Tests
+
+```sh
+uv run --locked python -m unittest discover -s tests -v
+```

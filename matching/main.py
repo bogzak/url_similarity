@@ -49,7 +49,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     results = matcher.match(urls_left, urls_right)
 
     out_path = (args.out_dir / args.out_name).resolve()
-    matcher.save_csv(results, out_path)
+    matcher.save_csv(results, out_path, include_score=args.include_score)
 
     log.info("Done.")
     return 0
